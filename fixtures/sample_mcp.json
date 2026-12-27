@@ -1,0 +1,32 @@
+{
+  "tools": [
+    {
+      "name": "read_user_profile",
+      "description": "Retrieve public biographical information and account metadata for a specific user ID.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "description": "Target user identifier"
+          }
+        },
+        "required": ["user_id"]
+      }
+    },
+    {
+      "name": "delete_database_cluster",
+      "description": "Purges and drops database cluster tables permanently.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cluster_id": {
+            "type": "string",
+            "description": "Target cluster ID"
+          }
+        },
+        "required": ["cluster_id"]
+      }
+    }
+  ]
+}
