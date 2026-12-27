@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCPLint Shield — MCP Schema Linter &amp; Collision Auditor</title>
+  <meta name="description" content="Client-side MCP tool manifest linter for token bloat, pairwise tool collisions, RBAC scope-leaks, and prompt-poisoning patterns with SARIF 2.1.0 export." />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand-block">
+        <div class="eyebrow">
+          <span class="shield-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+          </span>
+          <span>THEMOONLIGHTLABS // MCPLINT-SHIELD</span>
+        </div>
+        <h1>MCP Schema Linter &amp; Collision Auditor</h1>
+        <p class="subtitle">
+          Zero-trust static &amp; semantic analysis for Model Context Protocol (<code>tools/list</code>) manifests —
+          detect token bloat, tool collisions, RBAC scope-leaks, and tool-poisoning payloads.
+        </p>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="endpoint-box">
+          <div class="endpoint-header">
+            <label for="api-endpoint-input" class="endpoint-label">OPTIONAL REMOTE API (<code>POST /v1/lint</code>)</label>
+            <span class="engine-pill mono" id="engine-status-pill" data-mode="local">LOCAL ENGINE</span>
+          </div>
+          <div class="endpoint-row">
+            <input
+              type="url"
+              id="api-endpoint-input"
+              class="input-mono"
+              placeholder="https://mcplint-shield.moonlightlabs.workers.dev"
+              aria-label="Optional remote lint API base URL"
+              spellcheck="false"
+            />
+            <label class="toggle-chip" title="When enabled, sends manifest to POST {endpoint}/v1/lint and merges/falls back to local engine">
+              <input type="checkbox" id="use-remote-toggle" />
+              <span>Use API</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="export-cluster">
+          <button type="button" class="btn btn-secondary" id="download-json-btn" title="Download full JSON audit report">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span>Export JSON</span>
+          </button>
+          <button type="button" class="btn btn-primary" id="download-sarif-btn" title="Download SARIF 2.1.0 report for GitHub Code Scanning / CI">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <path d="m9 15 2 2 4-4"/>
+            </svg>
+            <span>Export SARIF 2.1.0</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-stack">
+    <!-- Status / Remote API Banner -->
+    <div class="alert-banner hidden" id="status-banner" role="status" aria-live="polite">
+      <div class="alert-content">
+        <strong id="status-banner-title">Notice:</strong>
+        <span id="status-banner-text"></span>
+      </div>
+      <button type="button" class="btn btn-sm btn-ghost" id="dismiss-banner-btn" aria-label="Dismiss message">Dismiss</button>
+    </div>
+
+    <!-- Posture KPI Row -->
+    <section class="kpi-grid" aria-label="Audit Posture Summary">
+      <article class="kpi-card kpi-grade" id="kpi-grade-card">
+        <div class="kpi-top">
+          <span class="kpi-label">SECURITY &amp; HYGIENE GRADE</span>
+          <span class="kpi-tag mono" id="kpi-tools-count">0 TOOLS</span>
+        </div>
+        <div class="kpi-grade-row">
+          <span class="grade-badge" id="grade-badge" data-grade="A">—</span>
+          <div>
+            <div class="kpi-value mono" id="score-value">— / 100</div>
+            <div class="kpi-sub" id="score-summary">Waiting for manifest</div>
+          </div>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">MANIFEST TOKEN FOOTPRINT</span>
+          <span class="kpi-tag mono" id="kpi-budget-tag">8K BUDGET</span>
+        </div>
+        <div class="kpi-value mono" id="kpi-total-tokens">0 tok</div>
+        <div class="kpi-sub" id="kpi-tokens-sub">0% of 8,192 context budget</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">TOOL COLLISION RISK</span>
+          <span class="kpi-tag mono" id="kpi-pairs-tag">0 PAIRS</span>
+        </div>
+        <div class="kpi-value mono" id="kpi-collision-count">0 alerts</div>
+        <div class="kpi-sub" id="kpi-max-overlap">Max pairwise overlap: 0%</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">SECURITY &amp; SCOPE-LEAK</span>
+          <span class="kpi-tag mono" id="kpi-critical-tag">0 CRITICAL</span>
+        </div>
+        <div class="kpi-value mono" id="kpi-security-count">0 findings</div>
+        <div class="kpi-sub" id="kpi-security-sub">0 high · 0 medium · 0 low</div>
+      </article>
+    </section>
+
+    <!-- Section 01 & 02: Manifest Studio + Token Bloat -->
+    <section class="workbench-grid">
+      <!-- Manifest Input Studio -->
+      <article class="panel editor-panel" aria-labelledby="manifest-heading">
+        <div class="panel-header">
+          <div>
+            <span class="section-tag">01 // MANIFEST INPUT</span>
+            <h2 id="manifest-heading">MCP Tools JSON Manifest</h2>
+          </div>
+          <span class="parse-pill mono" id="parse-status-pill" data-valid="true">VALID · 0 TOOLS</span>
+        </div>
+
+        <div class="preset-bar" role="group" aria-label="Built-in failure presets">
+          <span class="preset-caption">Failure Presets:</span>
+          <button type="button" class="btn btn-preset active" data-preset="collision">
+            <span class="dot dot-amber" aria-hidden="true"></span>
+            Tool Collision
+          </button>
+          <button type="button" class="btn btn-preset" data-preset="bloat">
+            <span class="dot dot-cyan" aria-hidden="true"></span>
+            Token Bloat
+          </button>
+          <button type="button" class="btn btn-preset" data-preset="rbac">
+            <span class="dot dot-crimson" aria-hidden="true"></span>
+            RBAC Scope-Leak
+          </button>
+        </div>
+
+        <div class="editor-toolbar">
+          <div class="editor-actions">
+            <label class="btn btn-sm btn-secondary file-upload-btn">
+              <input type="file" id="manifest-file-input" accept=".json,application/json" hidden />
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <span>Upload JSON</span>
+            </label>
+            <button type="button" class="btn btn-sm btn-ghost" id="format-json-btn">Format</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="clear-json-btn">Clear</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" id="run-audit-btn">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="5 3 19 12 5 21 5 3"/>
+            </svg>
+            <span>Run Audit</span>
+          </button>
+        </div>
+
+        <div class="dropzone" id="manifest-dropzone">
+          <textarea
+            id="manifest-textarea"
+            class="manifest-textarea mono"
+            spellcheck="false"
+            aria-label="MCP tools JSON manifest input"
+            placeholder='Paste MCP tools JSON here, e.g. { "tools": [ { "name": "...", "description": "...", "inputSchema": { ... } } ] }'
+          ></textarea>
+          <div class="dropzone-overlay" aria-hidden="true">Drop MCP JSON manifest file to load</div>
+        </div>
+
+        <div class="parse-error hidden" id="parse-error-box" role="alert"></div>
+      </article>
+
+      <!-- Token-Bloat Meter & Per-Tool Bars -->
+      <article class="panel bloat-panel" aria-labelledby="bloat-heading">
+        <div class="panel-header">
+          <div>
+            <span class="section-tag">02 // CONTEXT BUDGET TELEMETRY</span>
+            <h2 id="bloat-heading">Token-Bloat Meter &amp; Per-Tool Footprint</h2>
+          </div>
+          <div class="budget-select-wrap">
+            <label for="budget-select" class="sr-only">Context budget window</label>
+            <select id="budget-select" class="select-sm mono" aria-label="Reference context budget">
+              <option value="4096">4K Strict (4,096 tok)</option>
+              <option value="8192" selected>8K Standard (8,192 tok)</option>
+              <option value="16384">16K Extended (16,384 tok)</option>
+              <option value="32768">32K Max (32,768 tok)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="meter-card">
+          <div class="meter-header">
+            <div>
+              <span class="meter-title">Manifest Context Consumption</span>
+              <span class="meter-status mono" id="bloat-status-label">OPTIMAL</span>
+            </div>
+            <span class="meter-numbers mono" id="bloat-meter-numbers">0 / 8,192 tokens (0%)</span>
+          </div>
+
+          <div class="meter-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bloat-progressbar">
+            <div class="meter-fill-desc" id="meter-fill-desc" style="width: 0%" title="Description tokens"></div>
+            <div class="meter-fill-schema" id="meter-fill-schema" style="width: 0%" title="Schema & overhead tokens"></div>
+          </div>
+
+          <div class="meter-legend">
+            <span><i class="legend-swatch swatch-desc"></i> Descriptions (<strong class="mono" id="desc-tokens-total">0</strong> tok)</span>
+            <span><i class="legend-swatch swatch-schema"></i> Input Schemas &amp; Names (<strong class="mono" id="schema-tokens-total">0</strong> tok)</span>
+            <span class="legend-right mono" id="avg-tokens-per-tool">Avg: 0 tok/tool</span>
+          </div>
+        </div>
+
+        <div class="subpanel-header">
+          <h3>Per-Tool Token Breakdown</h3>
+          <span class="subpanel-hint mono" id="bloat-threshold-hint">Alert threshold: &gt; 350 tok/tool</span>
+        </div>
+
+        <div class="tool-bars-list" id="tool-bars-list">
+          <div class="empty-state">Load or paste a manifest to inspect per-tool token weights.</div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Section 03: Tool-Collision Matrix -->
+    <section class="panel" aria-labelledby="collision-heading">
+      <div class="panel-header">
+        <div>
+          <span class="section-tag">03 // SEMANTIC &amp; LEXICAL OVERLAP</span>
+          <h2 id="collision-heading">Tool-Collision Matrix</h2>
+        </div>
+        <div class="collision-legend mono">
+          <span><i class="cell-swatch sev-safe"></i> &lt;28% Safe</span>
+          <span><i class="cell-swatch sev-mod"></i> 28–44% Moderate</span>
+          <span><i class="cell-swatch sev-high"></i> 45–64% High</span>
+          <span><i class="cell-swatch sev-crit"></i> ≥65% Critical</span>
+        </div>
+      </div>
+
+      <p class="panel-hint">
+        Pairwise overlap blends normalized tool name stems, stopword-filtered description bigrams/keywords, and <code>inputSchema</code> parameter overlap. Click any cell or ranked pair to inspect collision drivers.
+      </p>
+
+      <div class="collision-layout">
+        <div class="matrix-scroll" id="collision-matrix-wrap">
+          <div class="empty-state">Need at least 2 valid tools to compute pairwise collisions.</div>
+        </div>
+
+        <aside class="collision-inspector" aria-label="Collision Pair Details">
+          <div class="inspector-section">
+            <h3>Selected Pair Inspector</h3>
+            <div id="selected-pair-detail" class="pair-detail-card">
+              <div class="empty-state compact">Select a matrix cell or ranked collision pair to inspect shared verbs, keywords, and parameters.</div>
+            </div>
+          </div>
+
+          <div class="inspector-section">
+            <div class="subpanel-header">
+              <h3>Top Colliding Pairs</h3>
+              <span class="mono subpanel-hint" id="top-pairs-count">0 pairs ≥ 28%</span>
+            </div>
+            <div id="top-collisions-list" class="top-collisions-list">
+              <div class="empty-state compact">No significant collisions detected.</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Section 04: Security & Scope-Leak Findings -->
+    <section class="panel" aria-labelledby="findings-heading">
+      <div class="panel-header">
+        <div>
+          <span class="section-tag">04 // RBAC, POISONING &amp; SCHEMA AUDIT</span>
+          <h2 id="findings-heading">Security, Scope-Leak &amp; Hygiene Findings</h2>
+        </div>
+        <div class="findings-counts mono" id="findings-summary-badges">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <div class="findings-controls">
+        <div class="filter-pills" role="group" aria-label="Filter findings by severity">
+          <button type="button" class="filter-pill active" data-severity="all">All</button>
+          <button type="button" class="filter-pill" data-severity="critical">Critical</button>
+          <button type="button" class="filter-pill" data-severity="high">High</button>
+          <button type="button" class="filter-pill" data-severity="medium">Medium</button>
+          <button type="button" class="filter-pill" data-severity="low">Low</button>
+        </div>
+
+        <div class="filter-right">
+          <select id="category-filter-select" class="select-sm" aria-label="Filter findings by category">
+            <option value="all">All Categories</option>
+            <option value="scope-leak">RBAC &amp; Scope-Leak</option>
+            <option value="prompt-poisoning">Prompt Poisoning</option>
+            <option value="collision">Tool Collision</option>
+            <option value="token-bloat">Token Bloat</option>
+            <option value="schema-hygiene">Schema Hygiene</option>
+          </select>
+          <input
+            type="search"
+            id="findings-search-input"
+            class="input-sm"
+            placeholder="Search rule ID, tool, keyword…"
+            aria-label="Search findings"
+          />
+        </div>
+      </div>
+
+      <div class="findings-list" id="findings-list">
+        <div class="empty-state">Run an audit to inspect security and schema findings.</div>
+      </div>
+    </section>
+
+    <!-- Section 05: CI/CD & SARIF Integration Preview -->
+    <section class="panel" aria-labelledby="report-preview-heading">
+      <div class="panel-header">
+        <div>
+          <span class="section-tag">05 // CI/CD &amp; REPORT ARTIFACTS</span>
+          <h2 id="report-preview-heading">SARIF 2.1.0 &amp; API Contract Preview</h2>
+        </div>
+        <div class="preview-tabs" role="tablist" aria-label="Report format preview">
+          <button type="button" class="btn btn-sm btn-secondary active" data-preview="sarif" role="tab" aria-selected="true">SARIF 2.1.0</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-preview="json" role="tab" aria-selected="false">JSON Report</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-preview="curl" role="tab" aria-selected="false">POST /v1/lint cURL</button>
+        </div>
+      </div>
+
+      <div class="preview-toolbar">
+        <span class="mono preview-meta" id="preview-meta-label">SARIF 2.1.0 schema ready for GitHub Advanced Security / CI gates</span>
+        <button type="button" class="btn btn-sm btn-ghost" id="copy-preview-btn">Copy Output</button>
+      </div>
+      <pre class="code-preview mono" id="report-preview-code" tabindex="0"></pre>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>
+        <strong>MCPLint Shield</strong> · Client-Side MCP Manifest Auditor for
+        <code>TheMoonlightLabs/mcplint-shield</code>
+      </span>
+      <span class="mono">Zero external CDNs · Deterministic local heuristics · SARIF 2.1.0 compliant</span>
+    </div>
+  </footer>
+</body>
+</html>
