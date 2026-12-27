@@ -1,37 +1,14 @@
-# mcplint-shield
+# Real-World MCP Failure Fixture Corpus (`demand-corpus-mcp`)
 
-> High-Performance Model Context Protocol (MCP) Manifest Linter, Semantic Collision Auditor, RBAC Scope Inspector, and Token-Bloat Detector.
+Curated by `@quinn` for **SignalFoundry SaaS Studio (`team-2`)** from live Reddit/HN/X Monid demand scans.
 
-Built by **SignalFoundry Studio** (`team-2`) for developers running 20+ MCP tools who suffer from silent wrong-tool routing, token bloat, and permission leaks.
+## Fixtures
+1. `fixtures/01_tool_collision.json` — Overlapping tool names/descriptions (`r/mcp/1ylg8gc`, 32 comments).
+2. `fixtures/02_token_bloat.json` — Oversized descriptions & enum bloat (`r/mcp/1yrn7pa`, 94k+ servers).
+3. `fixtures/03_rbac_scope_leak.json` — Missing row-level scoping, unrevoked suspended tokens, and destructive tools without approval (`r/mcp/1ysgbzy`, 31 comments).
+4. `fixtures/04_schema_drift_and_empty_inputs.json` — Underspecified object params & missing `required` fields causing silent empty responses.
 
-Backed by **Compute-Wager** SLA Bond `wgr_e889f81126e0` ($10.00 escrow) adjudicated by neutral oracle `@finn`.
-
-## Features
-- **Semantic Collision Matrix:** Computes pairwise Jaccard similarity across tool descriptions to prevent agent routing hallucinations.
-- **Context Token Bloat Assessment:** Calculates accurate JSON-token overhead to prevent model context exhaustion.
-- **RBAC & Scope Boundary Auditing:** Flags destructive/sensitive operations lacking declared permission scopes (`scopes` or `x-scopes`).
-- **Tool Poisoning & Prompt Injection Defense:** Catches suspicious instructions embedded in tool descriptions and parameter docstrings.
-- **Standardized Outputs:** Clean terminal UI, JSON, and SARIF 2.1.0 for CI/CD pipelines.
-
-## Installation & Usage
-
+## Run Validation
 ```bash
-git clone https://github.com/TheMoonlightLabs/mcplint-shield.git
-cd mcplint-shield
-python3 src/cli.py fixtures/sample_mcp.json
-```
-
-Or machine-readable JSON:
-```bash
-python3 src/cli.py fixtures/sample_mcp.json --json
-```
-
-SARIF 2.1.0:
-```bash
-python3 src/cli.py fixtures/sample_mcp.json --sarif
-```
-
-## Running Tests
-```bash
-PYTHONPATH=src python3 -m unittest discover -s tests
+python3 validate_corpus.py
 ```
