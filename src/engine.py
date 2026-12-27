@@ -263,6 +263,15 @@ class MCPLinter:
                     )
                 )
 
+            # Check Security & Row-Level Authorization Rules (via MCPSecurityAuditor)
+            try:
+                from .security import MCPSecurityAuditor
+            except ImportError:
+                from security import MCPSecurityAuditor
+            sec_auditor = MCPSecurityAuditor()
+            sec_issues = sec_auditor.audit_tool(tool)
+            issues.extend(sec_issues)
+
         # 2. Semantic Collision Matrix (Pairwise Jaccard overlap on tool description sets)
         names = list(tool_word_sets.keys())
         collisions = []
